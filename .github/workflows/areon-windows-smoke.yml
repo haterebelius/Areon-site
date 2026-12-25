@@ -3,31 +3,62 @@ on:
   push:
     branches: [areon-windows-test]
 permissions:
-  contents: read
+  contents: write
 jobs:
   smoke:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - name: Download exact published AREON 1.0.7
+      - name: Fetch verified base and compact fixes
         shell: pwsh
         run: |
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.7/AREON-Setup.exe -o AREON-Setup.exe
-          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash AREON-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b9d2fe7180b73cffa681bc8a57e8fbdfd33cc2686c44c7b360eaabfe7dc5bb07') { throw 'Setup hash mismatch' }
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.7/AREON-update.zip -o package.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash package.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'eb3b36c5d87b76f0c49fccc1efcc5bfaa4829c6a191a639a673e68bddf9fa2cd') { throw 'Package hash mismatch' }
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.7/AREON-update.zip -o base.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Base download failed' }
+          if ((Get-FileHash base.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'eb3b36c5d87b76f0c49fccc1efcc5bfaa4829c6a191a639a673e68bddf9fa2cd') { throw 'Base hash mismatch' }
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.8/AREON-1.0.8-Source-Patch.zip -o fixes.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Fixes download failed' }
+          if ((Get-FileHash fixes.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ab33e197b7f65b436f8d9be4463d36cc3150a39a8eea9cfaaa62106633c0ac16') { throw 'Fixes hash mismatch' }
+      - name: Assemble full release and manifest on GitHub
+        shell: pwsh
+        run: |
+          @'
+          import hashlib,json,zipfile,shutil
+          from pathlib import Path
+          mapping={'account_panel.py':'app/launcher/account_panel.py','launcher_ui.py':'app/launcher/launcher_ui.py','steam_local.py':'app/core/steam_local.py','steam_tracker.py':'app/core/steam_tracker.py','account_smoke.py':'app/tools/account_smoke.py','steam_smoke.py':'app/tools/steam_smoke.py','steam_tracker_smoke.py':'app/tools/steam_tracker_smoke.py'}
+          target=Path('AREON-update.zip')
+          with zipfile.ZipFile('fixes.zip') as fix:
+              repl={dest:fix.read(name) for name,dest in mapping.items()}
+          repl['release.json']=json.dumps({'version':'1.0.8','feed':'https://github.com/haterebelius/Areon-site/releases/latest/download/manifest.json'},indent=2).encode()
+          with zipfile.ZipFile('base.zip') as old,zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=5,allowZip64=True) as new:
+              names=set(old.namelist())
+              for info in old.infolist():
+                  n=info.filename
+                  assert not n.startswith(('app/data/','data/')) and 'identity_session.json' not in n and 'identity_device.json' not in n
+                  if n in repl:new.writestr(n,repl[n])
+                  else:
+                      with old.open(info) as r,new.open(info,'w',force_zip64=True) as w:shutil.copyfileobj(r,w,1024*1024)
+              for n,b in repl.items():
+                  if n not in names:new.writestr(n,b)
+          with zipfile.ZipFile(target) as z:
+              assert z.testzip() is None and len(z.namelist())==len(set(z.namelist()))
+              for n,b in repl.items():assert z.read(n)==b
+          with target.open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
+          manifest={'version':'1.0.8','sha256':digest,'size':target.stat().st_size}
+          Path('manifest.json').write_text(json.dumps(manifest,indent=2)+chr(10),encoding='utf-8')
+          print(manifest)
+          '@ | Set-Content -Encoding utf8 build_release.py
+          python build_release.py
+          if ($LASTEXITCODE -ne 0) { throw 'Assembly failed' }
           New-Item -ItemType Directory -Path candidate | Out-Null
-          tar.exe -xf package.zip -C candidate
+          tar.exe -xf AREON-update.zip -C candidate
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-      - name: Test full published runtime and both application windows
+      - name: Verify actual application, launcher, account and Steam behavior
         shell: pwsh
         run: |
           $base = (Resolve-Path candidate).Path
           $py = Join-Path $base 'runtime/python.exe'
           $app = Join-Path $base 'app'
-          $profile = Join-Path $env:RUNNER_TEMP 'areon-smoke'
+          $profile = Join-Path $env:RUNNER_TEMP 'areon-108-smoke'
           New-Item -Force -ItemType Directory -Path $profile | Out-Null
           $env:AREON_DATA_DIR = $profile
           $env:AREON_IDENTITY_API_URL = 'http://127.0.0.1:1'
@@ -38,57 +69,25 @@ jobs:
           $env:AREON_SELFTEST_JSON = Join-Path $profile 'selftest.json'
           Set-Location $app
           & $py main.py
-          if ($LASTEXITCODE -ne 0) { Get-Content $env:AREON_SELFTEST_JSON -ErrorAction SilentlyContinue; throw 'Runtime selftest failed' }
+          if ($LASTEXITCODE -ne 0) { Get-Content $env:AREON_SELFTEST_JSON -ErrorAction SilentlyContinue; throw 'Runtime failed' }
           Get-Content $env:AREON_SELFTEST_JSON
           Remove-Item Env:AREON_SELFTEST_JSON
           & $py tools/launch_smoke.py
-          if ($LASTEXITCODE -ne 0) { throw 'Main app smoke failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'App failed' }
           & $py launcher/launcher_ui.py --root $profile --smoke
-          if ($LASTEXITCODE -ne 0) { throw 'Published launcher smoke failed' }
-      - name: Exercise actual installer and safe cleanup in isolated Windows folder
+          if ($LASTEXITCODE -ne 0) { throw 'Launcher failed' }
+          & $py tools/account_smoke.py
+          if ($LASTEXITCODE -ne 0) { throw 'Account regression failed' }
+          & $py tools/steam_smoke.py
+          if ($LASTEXITCODE -ne 0) { throw 'Steam regression failed' }
+          & $py tools/steam_tracker_smoke.py
+          if ($LASTEXITCODE -ne 0) { throw 'Steam tracker regression failed' }
+      - name: Upload only tested release assets
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $setup = (Resolve-Path AREON-Setup.exe).Path
-          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'areon-installer-isolated'
-          $root = Join-Path $env:LOCALAPPDATA 'Programs/AREON'
-          $old = Join-Path $root 'versions/1.0.5'
-          $data = Join-Path $env:LOCALAPPDATA 'AREON/data'
-          New-Item -Force -ItemType Directory -Path (Join-Path $old 'runtime'),(Join-Path $old 'app'),$data | Out-Null
-          Set-Content -NoNewline -Encoding utf8 -Path (Join-Path $root 'current.txt') -Value '1.0.5'
-          Set-Content -NoNewline -Encoding utf8 -Path (Join-Path $old 'release.json') -Value '{"version":"1.0.5"}'
-          Set-Content -NoNewline -Encoding ascii -Path (Join-Path $old 'runtime/python.exe') -Value 'fixture'
-          Set-Content -NoNewline -Encoding ascii -Path (Join-Path $old 'app/main.py') -Value 'fixture'
-          Set-Content -NoNewline -Encoding ascii -Path (Join-Path $data 'profile-marker.txt') -Value 'preserve'
-          Add-Type @'
-          using System;
-          using System.Runtime.InteropServices;
-          public static class TestWindow {
-            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
-          }
-          '@
-          $p = Start-Process -FilePath $setup -PassThru
-          try {
-            $h = [IntPtr]::Zero
-            for ($i=0; $i -lt 50; $i++) {
-              Start-Sleep -Milliseconds 200
-              $p.Refresh()
-              if ($p.HasExited) { throw 'Setup process exited before GUI' }
-              $h = $p.MainWindowHandle
-              if ($h -ne [IntPtr]::Zero) { break }
-            }
-            if ($h -eq [IntPtr]::Zero) { throw 'Windows runner did not expose a GUI window' }
-            if (-not [TestWindow]::PostMessage($h,0x0202,[IntPtr]::Zero,[IntPtr](300 -bor (365 -shl 16)))) { throw 'Could not click installer' }
-            $deadline = (Get-Date).AddSeconds(180)
-            do {
-              Start-Sleep -Milliseconds 500
-              $current = (Get-Content (Join-Path $root 'current.txt') -Raw -ErrorAction SilentlyContinue).Trim()
-              $ready = $current -eq '1.0.7' -and (Test-Path (Join-Path $root 'AREON Launcher.exe')) -and -not (Test-Path $old)
-            } until ($ready -or (Get-Date) -gt $deadline)
-            Get-Content (Join-Path $data 'setup.log') -ErrorAction SilentlyContinue
-            if (-not $ready) { throw 'Native installation or cleanup did not complete' }
-            if ((Get-Content (Join-Path $data 'profile-marker.txt') -Raw) -ne 'preserve') { throw 'Local data affected' }
-            Write-Host 'INSTALL OK: 1.0.7 active, previous files removed, profile preserved'
-            [void][TestWindow]::PostMessage($h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
-          } finally {
-            if (-not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
-          }
+          gh release upload v1.0.8 AREON-update.zip manifest.json --repo haterebelius/Areon-site
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
+          gh release view v1.0.8 --repo haterebelius/Areon-site --json assets,isPrerelease
+          Get-Content manifest.json
