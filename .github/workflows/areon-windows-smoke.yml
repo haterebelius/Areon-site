@@ -9,49 +9,57 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - name: Fetch verified 1.0.8 and delta builder
+      - name: Fetch verified 1.0.9 and interface patch
         shell: pwsh
         run: |
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.8/AREON-update.zip -o base.zip
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip -o base.zip
           if ($LASTEXITCODE -ne 0) { throw 'Base download failed' }
-          if ((Get-FileHash base.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bcd88912de30787b70b5bce4830ca4afbc352f98adfe1cc4c46e17c3bdaf2cf7') { throw 'Base hash mismatch' }
+          if ((Get-FileHash base.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3') { throw 'Base hash mismatch' }
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-1.0.10-Interface-Patch.zip -o ui.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Interface download failed' }
+          if ((Get-FileHash ui.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4de8377a1610973e92b96fc29c74864e03b45e436e0a38877895b4db09e57c39') { throw 'Interface hash mismatch' }
+          Expand-Archive ui.zip ui
           curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip -o builder.zip
           if ($LASTEXITCODE -ne 0) { throw 'Builder download failed' }
           if ((Get-FileHash builder.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b') { throw 'Builder hash mismatch' }
           Expand-Archive builder.zip builder
+      - name: Build full release and changed-files-only patch
+        shell: pwsh
+        run: |
+          python ui/build_delta.py base.zip out 1.0.10
+          if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
+          New-Item -ItemType Directory -Path candidate | Out-Null
+          tar.exe -xf out/AREON-update.zip -C candidate
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+          Copy-Item candidate/app/launcher/AREON-Launcher.exe out/AREON-Setup.exe
+          if ((Get-FileHash out/AREON-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8beebcaebfd369f72d1d147cc6f046a2b63008abc3c771ee2cdd019a82efd552') { throw 'Launcher changed unexpectedly' }
+          Get-Content out/manifest.json
+      - name: Verify live theme changes and drawer on actual Qt UI
+        shell: pwsh
+        run: |
+          $env:AREON_THEME_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-UI-Preview.png'
+          $py = (Resolve-Path candidate/runtime/python.exe).Path
+          Set-Location candidate/app
+          & $py tools/theme_smoke.py
+          if ($LASTEXITCODE -ne 0) { throw 'Theme or action clipping regression' }
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.0'
           cache: false
-      - name: Build new Windows launcher and test patch selection and fallback
-        shell: pwsh
-        run: |
-          Set-Location builder/native
-          go test -buildvcs=false -v ./...
-          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed' }
-          go build -buildvcs=false -trimpath -ldflags '-s -w -H=windowsgui -X main.onlineBuild=1' -o ../AREON-Launcher.exe .
-          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
-      - name: Generate exact full and incremental release packages
-        shell: pwsh
-        run: |
-          python builder/build_delta.py base.zip out 1.0.9
-          if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
-          Copy-Item builder/AREON-Launcher.exe out/AREON-Setup.exe
-          Get-Content out/manifest.json
-      - name: Verify actual incremental install, rollback, profile and app on Windows
+      - name: Verify 1.0.9 updater installs only UI patch and preserves profile
         shell: pwsh
         run: |
           $env:AREON_ACTUAL_BASE_ZIP = (Resolve-Path base.zip).Path
           $env:AREON_ACTUAL_OUT_DIR = (Resolve-Path out).Path
           Set-Location builder/native
-          go test -buildvcs=false -v -timeout 8m -run 'TestWindowsActualDelta|TestDeltaAndFallback' .
-          if ($LASTEXITCODE -ne 0) { throw 'Windows incremental update test failed' }
+          go test -buildvcs=false -v -timeout 8m -run TestWindowsActualDelta .
+          if ($LASTEXITCODE -ne 0) { throw 'Incremental install test failed' }
       - name: Upload only tested release assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v1.0.9 out/AREON-update.zip out/AREON-patch-from-1.0.8.zip out/manifest.json out/AREON-Setup.exe --repo haterebelius/Areon-site
+          gh release upload v1.0.10 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/manifest.json out/AREON-Setup.exe out/AREON-UI-Preview.png --repo haterebelius/Areon-site
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-          gh release view v1.0.9 --repo haterebelius/Areon-site --json assets,isPrerelease
+          gh release view v1.0.10 --repo haterebelius/Areon-site --json assets,isPrerelease
           Get-Content out/manifest.json
