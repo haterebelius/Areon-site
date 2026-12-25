@@ -9,28 +9,24 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - name: Fetch verified 1.0.9 and interface patch
+      - name: Fetch verified base releases and source patch
         shell: pwsh
         run: |
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip -o base.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Base download failed' }
-          if ((Get-FileHash base.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3') { throw 'Base hash mismatch' }
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-1.0.10-Interface-Patch.zip -o ui.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Interface download failed' }
-          if ((Get-FileHash ui.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4de8377a1610973e92b96fc29c74864e03b45e436e0a38877895b4db09e57c39') { throw 'Interface hash mismatch' }
-          Expand-Archive ui.zip ui
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-1.0.10-Polish.zip -o polish.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Polish download failed' }
-          if ((Get-FileHash polish.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e5c75029bd582815c951f2c2290b3d2a924ea62293b9fa14ad5f8fd2ade131f8') { throw 'Polish hash mismatch' }
-          Expand-Archive polish.zip ui -Force
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip -o builder.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Builder download failed' }
-          if ((Get-FileHash builder.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b') { throw 'Builder hash mismatch' }
+          function Fetch($url, $file, $sha) {
+            curl.exe -fL --retry 2 $url -o $file
+            if ($LASTEXITCODE -ne 0) { throw "Download failed: $file" }
+            if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw "Hash mismatch: $file" }
+          }
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-1.0.11-Live-Update.zip' 'source.zip' '9ecc799ed162be02bfc06a275244b80fa8ebba037e4526d4a04fc7c46b29b50d'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
+          Expand-Archive source.zip source
           Expand-Archive builder.zip builder
-      - name: Build full release and changed-files-only patch
+      - name: Build full release and two incremental patches
         shell: pwsh
         run: |
-          python ui/build_delta.py base.zip out 1.0.10
+          python source/build_delta.py base110.zip out 1.0.11 base109.zip
           if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
           New-Item -ItemType Directory -Path candidate | Out-Null
           tar.exe -xf out/AREON-update.zip -C candidate
@@ -38,32 +34,34 @@ jobs:
           Copy-Item candidate/app/launcher/AREON-Launcher.exe out/AREON-Setup.exe
           if ((Get-FileHash out/AREON-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8beebcaebfd369f72d1d147cc6f046a2b63008abc3c771ee2cdd019a82efd552') { throw 'Launcher changed unexpectedly' }
           Get-Content out/manifest.json
-      - name: Verify live theme changes and drawer on actual Qt UI
+      - name: Verify two sequential updates in one live Qt window
         shell: pwsh
         run: |
-          $env:AREON_THEME_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-UI-Preview.png'
           $py = (Resolve-Path candidate/runtime/python.exe).Path
           Set-Location candidate/app
-          & $py tools/theme_smoke.py
-          if ($LASTEXITCODE -ne 0) { throw 'Theme or action clipping regression' }
+          & $py tools/live_update_smoke.py
+          if ($LASTEXITCODE -ne 0) { throw 'Live updater test failed' }
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.0'
           cache: false
-      - name: Verify 1.0.9 updater installs only UI patch and preserves profile
+      - name: Verify native differential installation from both real release archives
         shell: pwsh
         run: |
-          $env:AREON_ACTUAL_BASE_ZIP = (Resolve-Path base.zip).Path
           $env:AREON_ACTUAL_OUT_DIR = (Resolve-Path out).Path
+          $bases = @((Resolve-Path base110.zip).Path,(Resolve-Path base109.zip).Path)
           Set-Location builder/native
-          go test -buildvcs=false -v -timeout 8m -run TestWindowsActualDelta .
-          if ($LASTEXITCODE -ne 0) { throw 'Incremental install test failed' }
-      - name: Upload only tested release assets
+          foreach ($base in $bases) {
+            $env:AREON_ACTUAL_BASE_ZIP = $base
+            go test -buildvcs=false -count=1 -v -timeout 8m -run TestWindowsActualDelta .
+            if ($LASTEXITCODE -ne 0) { throw 'Incremental install test failed' }
+          }
+      - name: Upload tested assets
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v1.0.10 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/manifest.json out/AREON-Setup.exe out/AREON-UI-Preview.png --clobber --repo haterebelius/Areon-site
+          gh release upload v1.0.11 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/manifest.json out/AREON-Setup.exe --clobber --repo haterebelius/Areon-site
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-          gh release view v1.0.10 --repo haterebelius/Areon-site --json assets,isPrerelease
+          gh release view v1.0.11 --repo haterebelius/Areon-site --json assets,isPrerelease
           Get-Content out/manifest.json
