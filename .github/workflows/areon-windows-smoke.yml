@@ -28,6 +28,16 @@ jobs:
           target=Path('AREON-update.zip')
           with zipfile.ZipFile('fixes.zip') as fix:
               repl={dest:fix.read(name) for name,dest in mapping.items()}
+          steam_key='app/core/steam_local.py'
+          old_path=b'os.path.normcase(os.path.abspath(os.path.normpath(str(value))))'
+          new_path=b'os.path.normcase(os.path.realpath(os.path.abspath(os.path.normpath(str(value)))))'
+          assert repl[steam_key].count(old_path)==1
+          repl[steam_key]=repl[steam_key].replace(old_path,new_path)
+          test_key='app/tools/steam_smoke.py'
+          old_assert=b'assert s["current"]["appid"]==456'
+          new_assert=b'assert s["current"] is not None and s["current"]["appid"]==456, (steam.read_library(p), steam._path_key(p/"steamapps"/"common"/"Live"), s)'
+          assert repl[test_key].count(old_assert)==1
+          repl[test_key]=repl[test_key].replace(old_assert,new_assert)
           repl['release.json']=json.dumps({'version':'1.0.8','feed':'https://github.com/haterebelius/Areon-site/releases/latest/download/manifest.json'},indent=2).encode()
           with zipfile.ZipFile('base.zip') as old,zipfile.ZipFile(target,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=5,allowZip64=True) as new:
               names=set(old.namelist())
