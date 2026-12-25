@@ -19,6 +19,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Interface download failed' }
           if ((Get-FileHash ui.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4de8377a1610973e92b96fc29c74864e03b45e436e0a38877895b4db09e57c39') { throw 'Interface hash mismatch' }
           Expand-Archive ui.zip ui
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-1.0.10-Polish.zip -o polish.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Polish download failed' }
+          if ((Get-FileHash polish.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e5c75029bd582815c951f2c2290b3d2a924ea62293b9fa14ad5f8fd2ade131f8') { throw 'Polish hash mismatch' }
+          Expand-Archive polish.zip ui -Force
           curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip -o builder.zip
           if ($LASTEXITCODE -ne 0) { throw 'Builder download failed' }
           if ((Get-FileHash builder.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b') { throw 'Builder hash mismatch' }
@@ -59,7 +63,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v1.0.10 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/manifest.json out/AREON-Setup.exe out/AREON-UI-Preview.png --repo haterebelius/Areon-site
+          gh release upload v1.0.10 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/manifest.json out/AREON-Setup.exe out/AREON-UI-Preview.png --clobber --repo haterebelius/Areon-site
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
           gh release view v1.0.10 --repo haterebelius/Areon-site --json assets,isPrerelease
           Get-Content out/manifest.json
