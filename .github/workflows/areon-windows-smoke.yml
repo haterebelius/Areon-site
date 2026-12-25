@@ -1,0 +1,54 @@
+name: AREON Windows release smoke test
+on:
+  push:
+    branches: [areon-windows-test]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download verified beta archive
+        shell: pwsh
+        run: |
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.6/AREON-update.zip -o package.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          if ((Get-FileHash package.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd2e62de7b729cb70f2d9f8ff9369770ac2ce407521f4dc49c1d8b4b13e16bf05') { throw 'Hash mismatch' }
+          New-Item -ItemType Directory -Path candidate | Out-Null
+          tar.exe -xf package.zip -C candidate
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+      - name: Reproduce actual Windows launcher failure and verify fix
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $base = (Resolve-Path candidate).Path
+          $py = Join-Path $base 'runtime/python.exe'
+          $app = Join-Path $base 'app'
+          $profile = Join-Path $env:RUNNER_TEMP 'areon-smoke'
+          New-Item -Force -ItemType Directory -Path $profile | Out-Null
+          $env:AREON_DATA_DIR = $profile
+          $env:AREON_IDENTITY_API_URL = 'http://127.0.0.1:1'
+          $env:AREON_AI_API_URL = 'http://127.0.0.1:1'
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:AREON_NO_WELCOME = '1'
+          $env:PYTHONDONTWRITEBYTECODE = '1'
+          $env:AREON_SELFTEST_JSON = Join-Path $profile 'selftest.json'
+          Set-Location $app
+          Write-Host '== Runtime and dependencies =='
+          & $py main.py
+          if ($LASTEXITCODE -ne 0) { Get-Content $env:AREON_SELFTEST_JSON -ErrorAction SilentlyContinue; throw 'Runtime selftest failed' }
+          Get-Content $env:AREON_SELFTEST_JSON
+          Remove-Item Env:AREON_SELFTEST_JSON
+          Write-Host '== Main app =='
+          & $py tools/launch_smoke.py
+          if ($LASTEXITCODE -ne 0) { throw 'Main app smoke failed' }
+          Write-Host '== Original launcher =='
+          & $py launcher/launcher_ui.py --root $profile --smoke
+          Write-Host "Original exit: $LASTEXITCODE"
+          Write-Host '== Launcher with package-qualified account import =='
+          $file = Join-Path $app 'launcher/launcher_ui.py'
+          $text = [IO.File]::ReadAllText($file).Replace('from account_panel import AccountPanel','from launcher.account_panel import AccountPanel')
+          [IO.File]::WriteAllText($file,$text,[Text.UTF8Encoding]::new($false))
+          & $py launcher/launcher_ui.py --root $profile --smoke
+          if ($LASTEXITCODE -ne 0) { throw 'Fixed launcher smoke failed' }
