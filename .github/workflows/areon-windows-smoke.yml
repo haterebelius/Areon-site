@@ -9,19 +9,21 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - name: Download verified beta archive
+      - name: Download exact published AREON 1.0.7
         shell: pwsh
         run: |
-          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.6/AREON-update.zip -o package.zip
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.7/AREON-Setup.exe -o AREON-Setup.exe
           if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
-          if ((Get-FileHash package.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'd2e62de7b729cb70f2d9f8ff9369770ac2ce407521f4dc49c1d8b4b13e16bf05') { throw 'Hash mismatch' }
+          if ((Get-FileHash AREON-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b9d2fe7180b73cffa681bc8a57e8fbdfd33cc2686c44c7b360eaabfe7dc5bb07') { throw 'Setup hash mismatch' }
+          curl.exe -fL --retry 2 https://github.com/haterebelius/Areon-site/releases/download/v1.0.7/AREON-update.zip -o package.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          if ((Get-FileHash package.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'eb3b36c5d87b76f0c49fccc1efcc5bfaa4829c6a191a639a673e68bddf9fa2cd') { throw 'Package hash mismatch' }
           New-Item -ItemType Directory -Path candidate | Out-Null
           tar.exe -xf package.zip -C candidate
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-      - name: Reproduce actual Windows launcher failure and verify fix
+      - name: Test full published runtime and both application windows
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Continue'
           $base = (Resolve-Path candidate).Path
           $py = Join-Path $base 'runtime/python.exe'
           $app = Join-Path $base 'app'
@@ -35,20 +37,58 @@ jobs:
           $env:PYTHONDONTWRITEBYTECODE = '1'
           $env:AREON_SELFTEST_JSON = Join-Path $profile 'selftest.json'
           Set-Location $app
-          Write-Host '== Runtime and dependencies =='
           & $py main.py
           if ($LASTEXITCODE -ne 0) { Get-Content $env:AREON_SELFTEST_JSON -ErrorAction SilentlyContinue; throw 'Runtime selftest failed' }
           Get-Content $env:AREON_SELFTEST_JSON
           Remove-Item Env:AREON_SELFTEST_JSON
-          Write-Host '== Main app =='
           & $py tools/launch_smoke.py
           if ($LASTEXITCODE -ne 0) { throw 'Main app smoke failed' }
-          Write-Host '== Original launcher =='
           & $py launcher/launcher_ui.py --root $profile --smoke
-          Write-Host "Original exit: $LASTEXITCODE"
-          Write-Host '== Launcher with package-qualified account import =='
-          $file = Join-Path $app 'launcher/launcher_ui.py'
-          $text = [IO.File]::ReadAllText($file).Replace('from account_panel import AccountPanel','from launcher.account_panel import AccountPanel')
-          [IO.File]::WriteAllText($file,$text,[Text.UTF8Encoding]::new($false))
-          & $py launcher/launcher_ui.py --root $profile --smoke
-          if ($LASTEXITCODE -ne 0) { throw 'Fixed launcher smoke failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Published launcher smoke failed' }
+      - name: Exercise actual installer and safe cleanup in isolated Windows folder
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path AREON-Setup.exe).Path
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'areon-installer-isolated'
+          $root = Join-Path $env:LOCALAPPDATA 'Programs/AREON'
+          $old = Join-Path $root 'versions/1.0.5'
+          $data = Join-Path $env:LOCALAPPDATA 'AREON/data'
+          New-Item -Force -ItemType Directory -Path (Join-Path $old 'runtime'),(Join-Path $old 'app'),$data | Out-Null
+          Set-Content -NoNewline -Encoding utf8 -Path (Join-Path $root 'current.txt') -Value '1.0.5'
+          Set-Content -NoNewline -Encoding utf8 -Path (Join-Path $old 'release.json') -Value '{"version":"1.0.5"}'
+          Set-Content -NoNewline -Encoding ascii -Path (Join-Path $old 'runtime/python.exe') -Value 'fixture'
+          Set-Content -NoNewline -Encoding ascii -Path (Join-Path $old 'app/main.py') -Value 'fixture'
+          Set-Content -NoNewline -Encoding ascii -Path (Join-Path $data 'profile-marker.txt') -Value 'preserve'
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class TestWindow {
+            [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+          }
+          '@
+          $p = Start-Process -FilePath $setup -PassThru
+          try {
+            $h = [IntPtr]::Zero
+            for ($i=0; $i -lt 50; $i++) {
+              Start-Sleep -Milliseconds 200
+              $p.Refresh()
+              if ($p.HasExited) { throw 'Setup process exited before GUI' }
+              $h = $p.MainWindowHandle
+              if ($h -ne [IntPtr]::Zero) { break }
+            }
+            if ($h -eq [IntPtr]::Zero) { throw 'Windows runner did not expose a GUI window' }
+            if (-not [TestWindow]::PostMessage($h,0x0202,[IntPtr]::Zero,[IntPtr](300 -bor (365 -shl 16)))) { throw 'Could not click installer' }
+            $deadline = (Get-Date).AddSeconds(180)
+            do {
+              Start-Sleep -Milliseconds 500
+              $current = (Get-Content (Join-Path $root 'current.txt') -Raw -ErrorAction SilentlyContinue).Trim()
+              $ready = $current -eq '1.0.7' -and (Test-Path (Join-Path $root 'AREON Launcher.exe')) -and -not (Test-Path $old)
+            } until ($ready -or (Get-Date) -gt $deadline)
+            Get-Content (Join-Path $data 'setup.log') -ErrorAction SilentlyContinue
+            if (-not $ready) { throw 'Native installation or cleanup did not complete' }
+            if ((Get-Content (Join-Path $data 'profile-marker.txt') -Raw) -ne 'preserve') { throw 'Local data affected' }
+            Write-Host 'INSTALL OK: 1.0.7 active, previous files removed, profile preserved'
+            [void][TestWindow]::PostMessage($h,0x0010,[IntPtr]::Zero,[IntPtr]::Zero)
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+          }
