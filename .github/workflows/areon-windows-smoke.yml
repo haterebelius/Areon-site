@@ -7,9 +7,9 @@ permissions:
 jobs:
   smoke:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 18
     steps:
-      - name: Fetch verified base releases and source patch
+      - name: Fetch three verified base releases and public parser fixture
         shell: pwsh
         run: |
           function Fetch($url, $file, $sha) {
@@ -17,16 +17,18 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Download failed: $file" }
             if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw "Hash mismatch: $file" }
           }
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-1.0.11-Live-Update.zip' 'source.zip' '9ecc799ed162be02bfc06a275244b80fa8ebba037e4526d4a04fc7c46b29b50d'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.1.0/AREON-1.1.0-Source-Patch.zip' 'source.zip' '8673039ce062889d43ddebb61baf08314047476666020b54b6348e34f8c9eb7e'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
+          Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'fixture.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
           Expand-Archive source.zip source
           Expand-Archive builder.zip builder
-      - name: Build full release and two incremental patches
+      - name: Build full release and changed-files-only patches
         shell: pwsh
         run: |
-          python source/build_delta.py base110.zip out 1.0.11 base109.zip
+          python source/build_delta.py base111.zip out 1.1.0 base110.zip base109.zip
           if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
           New-Item -ItemType Directory -Path candidate | Out-Null
           tar.exe -xf out/AREON-update.zip -C candidate
@@ -34,22 +36,49 @@ jobs:
           Copy-Item candidate/app/launcher/AREON-Launcher.exe out/AREON-Setup.exe
           if ((Get-FileHash out/AREON-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8beebcaebfd369f72d1d147cc6f046a2b63008abc3c771ee2cdd019a82efd552') { throw 'Launcher changed unexpectedly' }
           Get-Content out/manifest.json
-      - name: Verify two sequential updates in one live Qt window
+      - name: Validate CS2 native parser, real replay, auto import and GSI
         shell: pwsh
         run: |
+          $env:AREON_CS2_TEST_DEMO = (Resolve-Path fixture.dem).Path
+          $env:QT_QPA_PLATFORM = 'offscreen'
           $py = (Resolve-Path candidate/runtime/python.exe).Path
           Set-Location candidate/app
-          & $py tools/live_update_smoke.py
-          if ($LASTEXITCODE -ne 0) { throw 'Live updater test failed' }
+          foreach ($script in @('tools/cs2_auto_smoke.py','tools/cs2_ui_smoke.py')) {
+            & $py $script
+            if ($LASTEXITCODE -ne 0) { throw "CS2 regression: $script" }
+          }
+      - name: Verify Squad, FACEIT, Riot and weekly pulse with isolated test data
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $py = (Resolve-Path candidate/runtime/python.exe).Path
+          Set-Location candidate/app
+          foreach ($script in @('tools/squad_smoke.py','tools/faceit_smoke.py','tools/riot_smoke.py','tools/weekly_pulse_smoke.py')) {
+            & $py $script
+            if ($LASTEXITCODE -ne 0) { throw "Feature regression: $script" }
+          }
+      - name: Verify launcher, live update, 11 themes and integrated UI
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:AREON_LAUNCHER_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Launcher-Preview.png'
+          $env:AREON_DASHBOARD_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Dashboard-Preview.png'
+          $env:AREON_PROFILE_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Profile-Preview.png'
+          $py = (Resolve-Path candidate/runtime/python.exe).Path
+          Set-Location candidate/app
+          foreach ($script in @('tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
+            & $py $script
+            if ($LASTEXITCODE -ne 0) { throw "UI regression: $script" }
+          }
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.0'
           cache: false
-      - name: Verify native differential installation from both real release archives
+      - name: Verify actual incremental installation from all three releases
         shell: pwsh
         run: |
           $env:AREON_ACTUAL_OUT_DIR = (Resolve-Path out).Path
-          $bases = @((Resolve-Path base110.zip).Path,(Resolve-Path base109.zip).Path)
+          $bases = @((Resolve-Path base111.zip).Path,(Resolve-Path base110.zip).Path,(Resolve-Path base109.zip).Path)
           Set-Location builder/native
           foreach ($base in $bases) {
             $env:AREON_ACTUAL_BASE_ZIP = $base
@@ -61,7 +90,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v1.0.11 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/manifest.json out/AREON-Setup.exe --clobber --repo haterebelius/Areon-site
+          gh release upload v1.1.0 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png --clobber --repo haterebelius/Areon-site
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-          gh release view v1.0.11 --repo haterebelius/Areon-site --json assets,isPrerelease
+          gh release view v1.1.0 --repo haterebelius/Areon-site --json assets,isPrerelease
           Get-Content out/manifest.json
