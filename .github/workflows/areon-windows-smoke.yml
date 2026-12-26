@@ -31,7 +31,7 @@ jobs:
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.6/AREON-1.3.6-Source-Patch-r2.zip' 'source.zip' '849219dcb87928834ba1a9c28c44945d0f2104529f5df46519637c0ceef9157b'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.6/AREON-1.3.6-Source-Patch-r3.zip' 'source.zip' '7b8890fcd0211c807e73ac79ee27b96644ea20a7e8f5ed72cd9f26a3e8455c97'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
           Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'test_demo.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
           Expand-Archive source.zip source
@@ -67,10 +67,12 @@ jobs:
           Set-Location candidate/app
           & $py -c 'from livekit import rtc; import sounddevice as sd, cffi, numpy; assert rtc.PlatformAudio and rtc.PlatformAudioOptions; assert sd.get_portaudio_version()[0] > 0; print("WINDOWS LIVEKIT AND PORTAUDIO NATIVE IMPORT OK")'
           if ($LASTEXITCODE -ne 0) { throw 'Packaged voice SDK cannot import' }
+          $failures = @()
           foreach ($script in @('tools/account_smoke.py','tools/auth_entry_block_smoke.py','tools/launch_smoke.py','tools/mood_icons_smoke.py','tools/party_audio_smoke.py','tools/party_call_controls_smoke.py','tools/public_avatar_smoke.py','tools/social_client_smoke.py','tools/party_visual_smoke.py','tools/update_notice_smoke.py','tools/athena_cleanup_smoke.py','tools/athena_gemini_smoke.py','tools/history_smoke.py','tools/cleanup_smoke.py','tools/party_hub_smoke.py','tools/news_smoke.py','tools/party_smoke.py','tools/party_voice_smoke.py','tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
             & $py $script
-            if ($LASTEXITCODE -ne 0) { throw "UI regression: $script" }
+            if ($LASTEXITCODE -ne 0) { $failures += $script; Write-Host "UI regression: $script" }
           }
+          if ($failures.Count -gt 0) { throw ("UI regressions: " + ($failures -join ", ")) }
       - uses: actions/setup-go@v5
         with:
           go-version: '1.25.0'
@@ -108,8 +110,8 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          curl -fL --retry 2 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.6/AREON-1.3.6-Source-Patch-r2.zip' -o source.zip
-          echo '849219dcb87928834ba1a9c28c44945d0f2104529f5df46519637c0ceef9157b  source.zip' | sha256sum -c -
+          curl -fL --retry 2 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.6/AREON-1.3.6-Source-Patch-r3.zip' -o source.zip
+          echo '7b8890fcd0211c807e73ac79ee27b96644ea20a7e8f5ed72cd9f26a3e8455c97  source.zip' | sha256sum -c -
           unzip -q source.zip -d source
           curl -fL --retry 2 'https://github.com/livekit/livekit/releases/download/v1.14.1/livekit_1.14.1_linux_amd64.tar.gz' -o livekit.tar.gz
           echo '29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54  livekit.tar.gz' | sha256sum -c -
