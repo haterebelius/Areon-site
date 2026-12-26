@@ -7,9 +7,9 @@ permissions:
 jobs:
   smoke:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
-      - name: Fetch six verified base releases, Athena demo and 1.2.0 source
+      - name: Fetch seven verified base releases, Athena demo and 1.2.1 source
         shell: pwsh
         run: |
           function Fetch($url, $file, $sha) {
@@ -17,21 +17,22 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Download failed: $file" }
             if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw "Hash mismatch: $file" }
           }
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.2.0/AREON-update.zip' 'base1200.zip' '3f04c6798d66760119b04a41b72e77d57064324dfae9f2792861d0946b383692'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.1.2/AREON-update.zip' 'base122.zip' '0aeed44c33a3d6249cd8be224b7bd5a8373cdb83a3fef8ed536b59083735de8c'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.1.1/AREON-update.zip' 'base121.zip' 'd53de83f1d7f507ecc76fd1e9aba57fd93fd7245d04a8a606f18505d166cb09b'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.1.0/AREON-update.zip' 'base120.zip' 'e0023cc4dcb3861a231854f0d14c7560219c0d5df76772cb3ea9f8b9e41747a6'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.2.0/AREON-1.2.0-Source-Patch.zip' 'source.zip' '106f48463df5c897325e080bd1e346724abe5b800678e024e66e2ae4c92548cf'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.2.1/AREON-1.2.1-Source-Patch.zip' 'source.zip' '62bb86488d01c0d1756e5ac9399e48e5952eb9de15302a77f3c8da7de43ea5f8'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
           Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'test_demo.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
           Expand-Archive source.zip source
           Expand-Archive builder.zip builder
-      - name: Build full release and six incremental patches
+      - name: Build full release and seven incremental patches
         shell: pwsh
         run: |
-          python source/build_delta.py base122.zip out 1.2.0 base121.zip base120.zip base111.zip base110.zip base109.zip
+          python source/build_delta.py base1200.zip out 1.2.1 base122.zip base121.zip base120.zip base111.zip base110.zip base109.zip
           if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
           New-Item -ItemType Directory -Path candidate | Out-Null
           tar.exe -xf out/AREON-update.zip -C candidate
@@ -44,13 +45,14 @@ jobs:
         run: |
           $env:QT_QPA_PLATFORM = 'offscreen'
           $env:AREON_CS2_TEST_DEMO = (Resolve-Path test_demo.dem).Path
+          $env:AREON_REVIEW_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Review-Preview.png'
           $env:AREON_SETTINGS_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Settings-Preview.png'
           $env:AREON_LAUNCHER_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Launcher-Preview.png'
           $env:AREON_DASHBOARD_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Dashboard-Preview.png'
           $env:AREON_PROFILE_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Profile-Preview.png'
           $py = (Resolve-Path candidate/runtime/python.exe).Path
           Set-Location candidate/app
-          foreach ($script in @('tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
+          foreach ($script in @('tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
             & $py $script
             if ($LASTEXITCODE -ne 0) { throw "UI regression: $script" }
           }
@@ -58,11 +60,11 @@ jobs:
         with:
           go-version: '1.25.0'
           cache: false
-      - name: Verify actual incremental installation from all six releases
+      - name: Verify actual incremental installation from all seven releases
         shell: pwsh
         run: |
           $env:AREON_ACTUAL_OUT_DIR = (Resolve-Path out).Path
-          $bases = @((Resolve-Path base122.zip).Path,(Resolve-Path base121.zip).Path,(Resolve-Path base120.zip).Path,(Resolve-Path base111.zip).Path,(Resolve-Path base110.zip).Path,(Resolve-Path base109.zip).Path)
+          $bases = @((Resolve-Path base1200.zip).Path,(Resolve-Path base122.zip).Path,(Resolve-Path base121.zip).Path,(Resolve-Path base120.zip).Path,(Resolve-Path base111.zip).Path,(Resolve-Path base110.zip).Path,(Resolve-Path base109.zip).Path)
           Set-Location builder/native
           foreach ($base in $bases) {
             $env:AREON_ACTUAL_BASE_ZIP = $base
@@ -74,7 +76,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v1.2.0 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/AREON-patch-from-1.1.0.zip out/AREON-patch-from-1.1.1.zip out/AREON-patch-from-1.1.2.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png out/AREON-Settings-Preview.png --clobber --repo haterebelius/Areon-site
+          gh release upload v1.2.1 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/AREON-patch-from-1.1.0.zip out/AREON-patch-from-1.1.1.zip out/AREON-patch-from-1.1.2.zip out/AREON-patch-from-1.2.0.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png out/AREON-Settings-Preview.png out/AREON-Review-Preview.png --clobber --repo haterebelius/Areon-site
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-          gh release view v1.2.0 --repo haterebelius/Areon-site --json assets,isPrerelease
+          gh release view v1.2.1 --repo haterebelius/Areon-site --json assets,isPrerelease
           Get-Content out/manifest.json
