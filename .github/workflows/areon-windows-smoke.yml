@@ -34,7 +34,7 @@ jobs:
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.4.2/AREON-1.4.2-Source-Patch.zip' 'source.zip' '835dcab21af7dfc4fb39f6f367ae4a5ef286fa9ffce46e253040119e6432d7df'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.4.2/AREON-1.4.2-Source-Patch-r2.zip' 'source.zip' 'a3afb6282cf72bdbd715b7ff3b83d17b3b79db4de356ce806d0b8664909874db'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
           Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'test_demo.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
           Expand-Archive source.zip source
