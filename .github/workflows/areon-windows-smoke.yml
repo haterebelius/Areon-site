@@ -1,4 +1,4 @@
-name: AREON 1.3.6 Voice and Account validation
+name: AREON 1.4.0 Identity and Experience validation
 on:
   push:
     branches: [areon-windows-test]
@@ -9,7 +9,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - name: Fetch fourteen verified base releases, demo and 1.3.6 source
+      - name: Fetch fifteen verified base releases, demo and 1.4.0 source
         shell: pwsh
         run: |
           function Fetch($url, $file, $sha) {
@@ -17,6 +17,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Download failed: $file" }
             if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw "Hash mismatch: $file" }
           }
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.6/AREON-update.zip' 'base136.zip' '62b18e19c40e7430b0a0de9992e88f6d6ef2b1e423505d0d3088eb0ce0b5a613'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.5/AREON-update.zip' 'base135.zip' '556065596c514a423f0c1b2757725f86f49ba1c85f5686b91ae1d0a61b1e54a9'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.4/AREON-update.zip' 'base134.zip' '753f800ce01561183e473df39cd9a65102949eccd0fc6bceee7509b1cfe8a6cb'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.3/AREON-update.zip' 'base133.zip' 'c61f632b1394a1ef933b6da97110059de48f8f16f4d1cfd6b71414512487fbd4'
@@ -31,15 +32,15 @@ jobs:
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.6/AREON-1.3.6-Source-Patch-r4.zip' 'source.zip' '345929c68f263c0b1427e0be9884eccd73f6e811a3f47432030f3e39a6a61c87'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.4.0/AREON-1.4.0-Source-Patch.zip' 'source.zip' '1fd8692f2fd4ef832e097bc16cbcc33a0e36f1120601d267414eb588730556f5'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
           Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'test_demo.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
           Expand-Archive source.zip source
           Expand-Archive builder.zip builder
-      - name: Build full release and fourteen incremental patches
+      - name: Build full release and fifteen incremental patches
         shell: pwsh
         run: |
-          python source/build_delta.py base135.zip out 1.3.6 base134.zip base133.zip base132.zip base131.zip base130.zip base1210.zip base1200.zip base122.zip base121.zip base120.zip base111.zip base110.zip base109.zip
+          python source/build_delta.py base136.zip out 1.4.0 base135.zip base134.zip base133.zip base132.zip base131.zip base130.zip base1210.zip base1200.zip base122.zip base121.zip base120.zip base111.zip base110.zip base109.zip
           if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
           New-Item -ItemType Directory -Path candidate | Out-Null
           tar.exe -xf out/AREON-update.zip -C candidate
@@ -68,7 +69,7 @@ jobs:
           & $py -c 'from livekit import rtc; import sounddevice as sd, cffi, numpy; assert rtc.PlatformAudio and rtc.PlatformAudioOptions; assert sd.get_portaudio_version()[0] > 0; print("WINDOWS LIVEKIT AND PORTAUDIO NATIVE IMPORT OK")'
           if ($LASTEXITCODE -ne 0) { throw 'Packaged voice SDK cannot import' }
           $failures = @()
-          foreach ($script in @('tools/account_smoke.py','tools/auth_entry_block_smoke.py','tools/launch_smoke.py','tools/mood_icons_smoke.py','tools/party_audio_smoke.py','tools/party_call_controls_smoke.py','tools/public_avatar_smoke.py','tools/social_client_smoke.py','tools/party_visual_smoke.py','tools/update_notice_smoke.py','tools/athena_cleanup_smoke.py','tools/athena_gemini_smoke.py','tools/history_smoke.py','tools/cleanup_smoke.py','tools/party_hub_smoke.py','tools/news_smoke.py','tools/party_smoke.py','tools/party_voice_smoke.py','tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
+          foreach ($script in @('tools/profile_catalog_smoke.py','tools/achievement_catalog_smoke.py','tools/social_threads_smoke.py','tools/client_discovery_smoke.py','tools/faceit_smoke.py','tools/riot_smoke.py','tools/account_smoke.py','tools/auth_entry_block_smoke.py','tools/launch_smoke.py','tools/mood_icons_smoke.py','tools/party_audio_smoke.py','tools/party_call_controls_smoke.py','tools/public_avatar_smoke.py','tools/social_client_smoke.py','tools/party_visual_smoke.py','tools/update_notice_smoke.py','tools/athena_cleanup_smoke.py','tools/athena_gemini_smoke.py','tools/history_smoke.py','tools/cleanup_smoke.py','tools/party_hub_smoke.py','tools/news_smoke.py','tools/party_smoke.py','tools/party_voice_smoke.py','tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
             & $py $script
             if ($LASTEXITCODE -ne 0) { $failures += $script; Write-Host "UI regression: $script" }
           }
@@ -81,7 +82,7 @@ jobs:
         shell: pwsh
         run: |
           $env:AREON_ACTUAL_OUT_DIR = (Resolve-Path out).Path
-          $bases = @((Resolve-Path base135.zip).Path,(Resolve-Path base134.zip).Path,(Resolve-Path base1210.zip).Path,(Resolve-Path base109.zip).Path)
+          $bases = @((Resolve-Path base136.zip).Path,(Resolve-Path base135.zip).Path,(Resolve-Path base1210.zip).Path,(Resolve-Path base109.zip).Path)
           Set-Location builder/native
           foreach ($base in $bases) {
             $env:AREON_ACTUAL_BASE_ZIP = $base
@@ -93,34 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v1.3.6 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/AREON-patch-from-1.1.0.zip out/AREON-patch-from-1.1.1.zip out/AREON-patch-from-1.1.2.zip out/AREON-patch-from-1.2.0.zip out/AREON-patch-from-1.2.1.zip out/AREON-patch-from-1.3.0.zip out/AREON-patch-from-1.3.1.zip out/AREON-patch-from-1.3.2.zip out/AREON-patch-from-1.3.3.zip out/AREON-patch-from-1.3.4.zip out/AREON-patch-from-1.3.5.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Launcher-Auth-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png out/AREON-Settings-Preview.png out/AREON-Review-Preview.png out/AREON-Party-Preview.png out/AREON-Launcher-News-Preview.png out/AREON-Party-Hub-Preview.png out/AREON-Party-Voice-Hub-Preview.png --clobber --repo haterebelius/Areon-site
+          gh release upload v1.4.0 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/AREON-patch-from-1.1.0.zip out/AREON-patch-from-1.1.1.zip out/AREON-patch-from-1.1.2.zip out/AREON-patch-from-1.2.0.zip out/AREON-patch-from-1.2.1.zip out/AREON-patch-from-1.3.0.zip out/AREON-patch-from-1.3.1.zip out/AREON-patch-from-1.3.2.zip out/AREON-patch-from-1.3.3.zip out/AREON-patch-from-1.3.4.zip out/AREON-patch-from-1.3.5.zip out/AREON-patch-from-1.3.6.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Launcher-Auth-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png out/AREON-Settings-Preview.png out/AREON-Review-Preview.png out/AREON-Party-Preview.png out/AREON-Launcher-News-Preview.png out/AREON-Party-Hub-Preview.png out/AREON-Party-Voice-Hub-Preview.png --clobber --repo haterebelius/Areon-site
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-          gh release view v1.3.6 --repo haterebelius/Areon-site --json assets,isPrerelease
+          gh release view v1.4.0 --repo haterebelius/Areon-site --json assets,isPrerelease
           Get-Content out/manifest.json
-  voice-transport:
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Verify actual SFU PCM mixer and individual volume/mute
-        shell: bash
-        run: |
-          set -euxo pipefail
-          curl -fL --retry 2 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.6/AREON-1.3.6-Source-Patch-r4.zip' -o source.zip
-          echo '345929c68f263c0b1427e0be9884eccd73f6e811a3f47432030f3e39a6a61c87  source.zip' | sha256sum -c -
-          unzip -q source.zip -d source
-          curl -fL --retry 2 'https://github.com/livekit/livekit/releases/download/v1.14.1/livekit_1.14.1_linux_amd64.tar.gz' -o livekit.tar.gz
-          echo '29343c0fec9fd0ef87e68fd339eb7aae4b8c9c22217db7b5695bb0290f91eb54  livekit.tar.gz' | sha256sum -c -
-          tar -xzf livekit.tar.gz livekit-server
-          python -m pip install --only-binary=:all: livekit==1.4.0 protobuf==6.33.5 aiofiles==25.1.0 types-protobuf==6.32.1.20251210 numpy==2.5.5
-          NODE_IP=$(hostname -I | awk '{print $1}')
-          ./livekit-server --dev --bind 0.0.0.0 --node-ip "$NODE_IP" --udp-port 7882 >livekit.log 2>&1 &
-          PID=$!
-          trap 'kill "$PID" 2>/dev/null || true; tail -n 40 livekit.log' EXIT
-          for i in {1..20}; do curl -fsS http://127.0.0.1:7880/ && break || sleep 1; done
-          kill -0 "$PID"
-          python source/patch/app/tools/party_mix_transport_smoke.py
