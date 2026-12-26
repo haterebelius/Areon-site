@@ -1,91 +1,113 @@
-name: AREON 1.3.1 Party Experience validation
+name: AREON production voice diagnostic
 on:
   push:
     branches: [areon-windows-test]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  smoke:
+  real-party-call:
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 10
     steps:
-      - name: Fetch nine verified base releases, demo and 1.3.1 source
+      - name: Test live AREON Identity and LiveKit from the packaged Windows SDK
         shell: pwsh
         run: |
-          function Fetch($url, $file, $sha) {
-            curl.exe -fL --retry 2 $url -o $file
-            if ($LASTEXITCODE -ne 0) { throw "Download failed: $file" }
-            if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw "Hash mismatch: $file" }
-          }
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.0/AREON-update.zip' 'base130.zip' 'e3f3fc7493bca8cf1f2f4e0e8242e1ef4f59eced62d346aa7877ef6be603da95'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.2.1/AREON-update.zip' 'base1210.zip' '6dbb10cca438c69e5705a8beb79b0b75bd6d76e7da7a6c2be58e827fae3bb484'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.2.0/AREON-update.zip' 'base1200.zip' '3f04c6798d66760119b04a41b72e77d57064324dfae9f2792861d0946b383692'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.1.2/AREON-update.zip' 'base122.zip' '0aeed44c33a3d6249cd8be224b7bd5a8373cdb83a3fef8ed536b59083735de8c'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.1.1/AREON-update.zip' 'base121.zip' 'd53de83f1d7f507ecc76fd1e9aba57fd93fd7245d04a8a606f18505d166cb09b'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.1.0/AREON-update.zip' 'base120.zip' 'e0023cc4dcb3861a231854f0d14c7560219c0d5df76772cb3ea9f8b9e41747a6'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.1/AREON-1.3.1-Source-Patch.zip' 'source.zip' '1db5ef70552832cd5a096f14e83b2b17a0e273d0b896c6117cbed0ff05780c0e'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
-          Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'test_demo.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
-          Expand-Archive source.zip source
-          Expand-Archive builder.zip builder
-      - name: Build full release and nine incremental patches
-        shell: pwsh
-        run: |
-          python source/build_delta.py base130.zip out 1.3.1 base1210.zip base1200.zip base122.zip base121.zip base120.zip base111.zip base110.zip base109.zip
-          if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
+          curl.exe -fL --retry 2 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.1/AREON-update.zip' -o stable.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Download failed' }
+          if ((Get-FileHash stable.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bc171a7421baf095bc3e4aeb2adb62ca370071bb2fc6afafeed1e37ff57823ec') { throw 'Hash mismatch' }
           New-Item -ItemType Directory -Path candidate | Out-Null
-          tar.exe -xf out/AREON-update.zip -C candidate
+          tar.exe -xf stable.zip -C candidate
           if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
-          Copy-Item candidate/app/launcher/AREON-Launcher.exe out/AREON-Setup.exe
-          if ((Get-FileHash out/AREON-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8beebcaebfd369f72d1d147cc6f046a2b63008abc3c771ee2cdd019a82efd552') { throw 'Launcher changed unexpectedly' }
-          Get-Content out/manifest.json
-      - name: Verify native voice import, news, Party and prior regressions
-        shell: pwsh
-        run: |
-          $env:QT_QPA_PLATFORM = 'offscreen'
-          $env:AREON_CS2_TEST_DEMO = (Resolve-Path test_demo.dem).Path
-          $env:AREON_NO_NEWS_NETWORK = '1'
-          $env:AREON_PARTY_HUB_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Party-Hub-Preview.png'
-          $env:AREON_PARTY_VOICE_HUB_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Party-Voice-Hub-Preview.png'
-          $env:AREON_PARTY_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Party-Preview.png'
-          $env:AREON_NEWS_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Launcher-News-Preview.png'
-          $env:AREON_REVIEW_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Review-Preview.png'
-          $env:AREON_SETTINGS_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Settings-Preview.png'
-          $env:AREON_LAUNCHER_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Launcher-Preview.png'
-          $env:AREON_DASHBOARD_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Dashboard-Preview.png'
-          $env:AREON_PROFILE_PREVIEW = Join-Path (Resolve-Path out).Path 'AREON-Profile-Preview.png'
-          $py = (Resolve-Path candidate/runtime/python.exe).Path
-          Set-Location candidate/app
-          & $py -c 'from livekit import rtc; assert rtc.PlatformAudio and rtc.PlatformAudioOptions; print("WINDOWS LIVEKIT NATIVE IMPORT OK")'
-          if ($LASTEXITCODE -ne 0) { throw 'Packaged voice SDK cannot import' }
-          foreach ($script in @('tools/party_hub_smoke.py','tools/news_smoke.py','tools/party_smoke.py','tools/party_voice_smoke.py','tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
-            & $py $script
-            if ($LASTEXITCODE -ne 0) { throw "UI regression: $script" }
+          $env:PYTHONUNBUFFERED = '1'
+          $env:RUST_LOG = 'error'
+          @'
+          """Short real AREON Party smoke with two synthetic identities; never uses real profiles or microphones."""
+          from __future__ import annotations
+          import asyncio, json, os, pathlib, secrets, struct, time, urllib.request, uuid
+          from livekit import rtc
+          BASE='https://areon-identity-server-production.up.railway.app'
+          ROOT=pathlib.Path(__file__).resolve().parent
+          nonce=secrets.token_hex(4)
+          created=[];accounts=[]
+          def request(path, method='GET', payload=None, token=None):
+              headers={'Accept':'application/json','User-Agent':'AREON-Voice-Diagnostic'}
+              if token:headers['Authorization']='Bearer '+token
+              if payload is not None:headers['Content-Type']='application/json'
+              req=urllib.request.Request(BASE+path, data=json.dumps(payload).encode() if payload is not None else None, headers=headers,method=method)
+              with urllib.request.urlopen(req,timeout=18) as response:return json.load(response)
+          def create_account(suffix):
+              login='voicecheck_'+nonce+suffix; dev=str(uuid.uuid4()); pwd=secrets.token_urlsafe(24)
+              guest=request('/v1/bootstrap','POST',{'installation_id':dev,'installation_secret':secrets.token_urlsafe(36),'profile':{'display_name':'AREON Voice Diagnostic '+suffix.upper()}})
+              assert guest['created']; public_id=guest['user']['public_id']; created.append({'login':login,'public_id':public_id,'installation_id':dev})
+              f=ROOT/'cleanup-identities.json';f.write_text(json.dumps(created),encoding='utf-8')
+              registered=request('/v1/account/register','POST',{'login':login,'password':pwd},guest['access_token'])
+              assert registered['user']['public_id']==public_id
+              return {'id':public_id,'token':registered['access_token']}
+          async def media(url,token_a,token_b):
+              a,b=rtc.Room(),rtc.Room(); streams=[];tasks=[];sources=[]
+              heard={'A':asyncio.Event(),'B':asyncio.Event()}
+              def watch(room,label):
+                  @room.on('track_subscribed')
+                  def subscribed(track,publication,participant):
+                      if track.kind!=rtc.TrackKind.KIND_AUDIO:return
+                      stream=rtc.AudioStream(track,sample_rate=48000,num_channels=1);streams.append(stream)
+                      async def monitor():
+                          async for event in stream:
+                              samples=event.frame.data.cast('B').cast('h')
+                              if len(samples) and max(abs(x) for x in samples)>1000:heard[label].set();return
+                      tasks.append(asyncio.create_task(monitor()))
+              watch(a,'A');watch(b,'B')
+              async def publish(room,n):
+                  src=rtc.AudioSource(48000,1,queue_size_ms=500);sources.append(src)
+                  track=rtc.LocalAudioTrack.create_audio_track('diagnostic-synthetic-'+str(n),src)
+                  await room.local_participant.publish_track(track,rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE))
+                  async def send():
+                      samples=struct.pack('<960h',*([3500]*24+[-3500]*24)*20)
+                      for _ in range(150):await src.capture_frame(rtc.AudioFrame(samples,48000,1,960));await asyncio.sleep(.018)
+                  return asyncio.create_task(send())
+              try:
+                  start=time.monotonic()
+                  await asyncio.wait_for(asyncio.gather(a.connect(url,token_a,rtc.RoomOptions(auto_subscribe=True)),b.connect(url,token_b,rtc.RoomOptions(auto_subscribe=True))),25)
+                  print('CONNECTED 2 participants',round(time.monotonic()-start,2),'seconds',flush=True)
+                  tasks.extend(await asyncio.gather(publish(a,1),publish(b,2)))
+                  await asyncio.wait_for(asyncio.gather(heard['A'].wait(),heard['B'].wait()),25)
+                  print('REAL PRODUCTION VOICE PASS: two-way synthetic audio',flush=True)
+              finally:
+                  for task in tasks:task.cancel()
+                  await asyncio.gather(*tasks,return_exceptions=True)
+                  for s in streams:await s.aclose()
+                  await asyncio.gather(a.disconnect(),b.disconnect(),return_exceptions=True)
+                  for s in sources:await s.aclose()
+          def main():
+              health=request('/health');assert health['ok'] and health['integrations']['party_voice_configured'];print('Identity 2.6.0 voice configured',flush=True)
+              try:
+                  for suffix in ('a','b'):accounts.append(create_account(suffix))
+                  a,b=accounts;request('/v1/friends/'+b['id'],'PUT',None,a['token']);request('/v1/friends/'+a['id'],'PUT',None,b['token'])
+                  result=request('/v1/party/create','POST',{'title':'AREON diagnostic '+nonce},a['token']);room=result['room']['room_id'];
+                  request('/v1/party/invite','POST',{'public_id':b['id']},a['token']);inv=request('/v1/party','GET',None,b['token'])['invites'][0]
+                  result=request('/v1/party/invite/'+inv['invite_id']+'/respond','POST',{'action':'accept'},b['token']);assert result['room']['room_id']==room and len(result['room']['members'])==2
+                  print('REAL PARTY: private friend invite accepted and membership verified',flush=True)
+                  ta=request('/v1/party/voice','POST',{},a['token']);tb=request('/v1/party/voice','POST',{},b['token']);assert ta['room_id']==tb['room_id']==room and ta['url']==tb['url'] and ta['url'].startswith('wss://areon-party-')
+                  asyncio.run(media(ta['url'],ta['token'],tb['token']))
+              finally:
+                  for v in accounts:
+                      try:request('/v1/party/leave','POST',{},v['token'])
+                      except Exception as e:print('Leave cleanup:',type(e).__name__)
+                  for v in accounts:
+                      for other in accounts:
+                          if other is not v:
+                              try:request('/v1/friends/'+other['id'],'DELETE',None,v['token'])
+                              except Exception:pass
+                      try:request('/v1/account/logout','POST',{},v['token'])
+                      except Exception:pass
+                  print('Diagnostic room left; exact synthetic identity IDs recorded for cleanup.',flush=True)
+          if __name__=='__main__':main()
+          '@ | Set-Content -Encoding utf8 -Path production_voice_smoke.py
+          $py=(Resolve-Path candidate/runtime/python.exe).Path
+          try {
+            & $py production_voice_smoke.py
+            $result=$LASTEXITCODE
+          } finally {
+            if (Test-Path cleanup-identities.json) { Write-Output 'SYNTHETIC_ACCOUNTS_CLEANUP'; Get-Content cleanup-identities.json }
           }
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.25.0'
-          cache: false
-      - name: Verify actual incremental installation from all nine releases
-        shell: pwsh
-        run: |
-          $env:AREON_ACTUAL_OUT_DIR = (Resolve-Path out).Path
-          $bases = @((Resolve-Path base130.zip).Path,(Resolve-Path base1210.zip).Path,(Resolve-Path base1200.zip).Path,(Resolve-Path base122.zip).Path,(Resolve-Path base121.zip).Path,(Resolve-Path base120.zip).Path,(Resolve-Path base111.zip).Path,(Resolve-Path base110.zip).Path,(Resolve-Path base109.zip).Path)
-          Set-Location builder/native
-          foreach ($base in $bases) {
-            $env:AREON_ACTUAL_BASE_ZIP = $base
-            go test -buildvcs=false -count=1 -v -timeout 8m -run TestWindowsActualDelta .
-            if ($LASTEXITCODE -ne 0) { throw 'Incremental install test failed' }
-          }
-      - name: Upload tested assets
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release upload v1.3.1 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/AREON-patch-from-1.1.0.zip out/AREON-patch-from-1.1.1.zip out/AREON-patch-from-1.1.2.zip out/AREON-patch-from-1.2.0.zip out/AREON-patch-from-1.2.1.zip out/AREON-patch-from-1.3.0.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png out/AREON-Settings-Preview.png out/AREON-Review-Preview.png out/AREON-Party-Preview.png out/AREON-Launcher-News-Preview.png out/AREON-Party-Hub-Preview.png out/AREON-Party-Voice-Hub-Preview.png --clobber --repo haterebelius/Areon-site
-          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-          gh release view v1.3.1 --repo haterebelius/Areon-site --json assets,isPrerelease
-          Get-Content out/manifest.json
+          if ($result -ne 0) { throw 'Production media test failed' }
