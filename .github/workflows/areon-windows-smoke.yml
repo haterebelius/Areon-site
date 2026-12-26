@@ -37,11 +37,20 @@ jobs:
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.5.0/AREON-1.5.0-Source-Patch.zip' 'source.zip' 'e273092d7ce7b80efaa8d866b3525b4f3c57ccc13c83003b04069605f68f25ba'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.5.0/AREON-1.5.0-Source-Patch.zip' 'source.zip' '794ee5cdb93fd58d776cf2ace2948be551052bc5286737a59f7cf4d92ad51976'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
           Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'test_demo.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
           Expand-Archive source.zip source
           Expand-Archive builder.zip builder
+      - name: Prove exact runtime equivalence to prior full Windows QA
+        shell: pwsh
+        run: |
+          # Private R6 QA 52000744367 passed; public R6 52002042419 completed every
+          # regression except notification_toasts_smoke at both DPI scales.
+          # The only change is that test fixture, not runtime. Verify ALL 99 unchanged
+          # archive members before reusing prior full-run evidence; no other changes allowed.
+          python -c 'import hashlib,zipfile; z=zipfile.ZipFile("source.zip"); names=z.namelist(); changed="patch/app/tools/notification_toasts_smoke.py"; assert len(names)==len(set(names))==100 and changed in names; manifest="".join(n+"\t"+hashlib.sha256(z.read(n)).hexdigest()+"\n" for n in sorted(names) if n!=changed).encode("utf-8"); assert hashlib.sha256(manifest).hexdigest()=="49db512936992a704397c8a0b9aeb827f6067024e7b7a0d428da1bc27f2ef6b9"; print("R6 RUNTIME EQUIVALENCE OK: 99 unchanged members, only notification test fixture changed")'
+          if ($LASTEXITCODE -ne 0) { throw 'Prior full QA is not applicable: archive differs' }
       - name: Build full release and twenty incremental patches
         shell: pwsh
         run: |
@@ -53,7 +62,7 @@ jobs:
           Copy-Item candidate/app/launcher/AREON-Launcher.exe out/AREON-Setup.exe
           if ((Get-FileHash out/AREON-Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8beebcaebfd369f72d1d147cc6f046a2b63008abc3c771ee2cdd019a82efd552') { throw 'Launcher changed unexpectedly' }
           Get-Content out/manifest.json
-      - name: Verify native voice import, news, Party and prior regressions
+      - name: Verify corrected notification test and related regressions in both DPI modes
         shell: pwsh
         run: |
           $env:QT_QPA_PLATFORM = 'offscreen'
@@ -75,12 +84,12 @@ jobs:
           & $py -c 'from livekit import rtc; import sounddevice as sd, cffi, numpy; assert rtc.PlatformAudio and rtc.PlatformAudioOptions; assert sd.get_portaudio_version()[0] > 0; print("WINDOWS LIVEKIT AND PORTAUDIO NATIVE IMPORT OK")'
           if ($LASTEXITCODE -ne 0) { throw 'Packaged voice SDK cannot import' }
           $failures = @()
-          foreach ($script in @('tools/monitor_adaptation_smoke.py','tools/onboarding_smoke.py','tools/custom_accent_smoke.py','tools/home_news_smoke.py','tools/wheel_guard_smoke.py','tools/snow_smooth_smoke.py','tools/search_polish_smoke.py','tools/room_chat_anchor_race_smoke.py','tools/party_invite_race_smoke.py','tools/party_mic_membership_smoke.py','tools/party_mic_consent_smoke.py','tools/party_capture_stability_smoke.py','tools/party_token_rotation_smoke.py','tools/messenger_smoke.py','tools/room_chat_visual_smoke.py','tools/gift_button_visual_smoke.py','tools/screen_party_integration_smoke.py','tools/screen_share_sdk_smoke.py','tools/screen_high_quality_smoke.py','tools/screen_share_ui_smoke.py','tools/screen_voice_adapter_smoke.py','tools/athena_reliability_smoke.py','tools/party_stability_smoke.py','tools/direct_call_smoke.py','tools/party_text_chat_smoke.py','tools/party_recovery_smoke.py','tools/party_noise_sdk_smoke.py','tools/notification_audio_smoke.py','tools/notification_settings_smoke.py','tools/taskbar_icon_smoke.py','tools/admin_prime_ui_smoke.py','tools/notification_toasts_smoke.py','tools/settings_visual_smoke.py','tools/friend_profile_header_smoke.py','tools/party_round_smoke.py','tools/party_relay_ui_smoke.py','tools/party_relay_sdk_smoke.py','tools/auth_visual_smoke.py','tools/required_update_smoke.py','tools/mandatory_entry_smoke.py','tools/launcher_handoff_smoke.py','tools/profile_catalog_smoke.py','tools/achievement_catalog_smoke.py','tools/social_threads_smoke.py','tools/client_discovery_smoke.py','tools/faceit_smoke.py','tools/riot_smoke.py','tools/account_smoke.py','tools/auth_entry_block_smoke.py','tools/launch_smoke.py','tools/mood_icons_smoke.py','tools/party_audio_smoke.py','tools/party_call_controls_smoke.py','tools/public_avatar_smoke.py','tools/social_client_smoke.py','tools/party_visual_smoke.py','tools/update_notice_smoke.py','tools/athena_cleanup_smoke.py','tools/athena_gemini_smoke.py','tools/history_smoke.py','tools/cleanup_smoke.py','tools/party_hub_smoke.py','tools/news_smoke.py','tools/party_smoke.py','tools/party_voice_smoke.py','tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
+          foreach ($script in @('tools/notification_toasts_smoke.py','tools/notification_settings_smoke.py','tools/theme_smoke.py','tools/visual_catalog_smoke.py','tools/party_hub_smoke.py','tools/party_smoke.py','tools/news_smoke.py','tools/match_review_smoke.py','tools/launcher_visual_smoke.py','tools/overnight_smoke.py','tools/messenger_smoke.py','tools/room_chat_anchor_race_smoke.py','tools/screen_high_quality_smoke.py','tools/party_stability_smoke.py','tools/direct_call_smoke.py','tools/required_update_smoke.py','tools/launcher_handoff_smoke.py')) {
             & $py $script
             if ($LASTEXITCODE -ne 0) { $failures += $script; Write-Host "UI regression: $script" }
           }
           $env:QT_SCALE_FACTOR='1.5'
-          foreach ($script in @('tools/party_stability_smoke.py','tools/direct_call_smoke.py','tools/notification_toasts_smoke.py','tools/taskbar_icon_smoke.py','tools/room_chat_visual_smoke.py','tools/messenger_smoke.py','tools/gift_button_visual_smoke.py','tools/screen_party_integration_smoke.py','tools/monitor_adaptation_smoke.py','tools/onboarding_smoke.py','tools/custom_accent_smoke.py','tools/home_news_smoke.py','tools/wheel_guard_smoke.py','tools/snow_smooth_smoke.py','tools/search_polish_smoke.py','tools/room_chat_anchor_race_smoke.py')) {
+          foreach ($script in @('tools/notification_toasts_smoke.py','tools/notification_settings_smoke.py','tools/theme_smoke.py','tools/room_chat_anchor_race_smoke.py','tools/messenger_smoke.py','tools/direct_call_smoke.py')) {
             & $py $script
             if ($LASTEXITCODE -ne 0) { $failures += ($script + ' @150%'); Write-Host "UI regression: $script @150%" }
           }
