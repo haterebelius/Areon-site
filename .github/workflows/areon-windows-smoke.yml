@@ -1,4 +1,4 @@
-name: AREON 1.3.3 In-app release history validation
+name: AREON 1.3.4 Athena and in-app update notification validation
 on:
   push:
     branches: [areon-windows-test]
@@ -9,7 +9,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 35
     steps:
-      - name: Fetch eleven verified base releases, demo and 1.3.3 source
+      - name: Fetch twelve verified base releases, demo and 1.3.4 source
         shell: pwsh
         run: |
           function Fetch($url, $file, $sha) {
@@ -17,6 +17,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Download failed: $file" }
             if ((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sha) { throw "Hash mismatch: $file" }
           }
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.3/AREON-update.zip' 'base133.zip' 'c61f632b1394a1ef933b6da97110059de48f8f16f4d1cfd6b71414512487fbd4'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.2/AREON-update.zip' 'base132.zip' '4c20ad41422fc16e2c9fb3e7595b5a0575c9c1c44b0a788b67f50b543627547b'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.1/AREON-update.zip' 'base131.zip' 'bc171a7421baf095bc3e4aeb2adb62ca370071bb2fc6afafeed1e37ff57823ec'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.0/AREON-update.zip' 'base130.zip' 'e3f3fc7493bca8cf1f2f4e0e8242e1ef4f59eced62d346aa7877ef6be603da95'
@@ -28,15 +29,15 @@ jobs:
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.11/AREON-update.zip' 'base111.zip' '576aa67145b1ee65cced2eab10bc891e6aa9acbf612951e0707b34e2e9ecec54'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.10/AREON-update.zip' 'base110.zip' 'c790a0aeefb2620a0224ada11adbfc09b1cb66a45e4ace78a93dc00ed75e2543'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-update.zip' 'base109.zip' 'acc7202a936e4164262bf23c4ddc13b62179353b374c3484616fb71fa938d0c3'
-          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.3/AREON-1.3.3-Source-Patch.zip' 'source.zip' '1cc33207a3dd52eaf2a822e62516a781309f47abdcd817190a326576c1eae719'
+          Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.3.4/AREON-1.3.4-Source-Patch.zip' 'source.zip' '389d98d9ed61fc3b5c524374a9faaf52f0bc8841ed0cb661ea6ff15151db86f7'
           Fetch 'https://github.com/haterebelius/Areon-site/releases/download/v1.0.9/AREON-1.0.9-Builder.zip' 'builder.zip' '756a844ccf7b5b0bf132736d69c19d1ad5b09ccee6be581c17acd4fca1f05d9b'
           Fetch 'https://raw.githubusercontent.com/LaihoE/demoparser/main/src/parser/test_demo.dem' 'test_demo.dem' '84a1a4191302bdd2a3bbb5a727842093744b1fb1a228aeec630369e44b622cb2'
           Expand-Archive source.zip source
           Expand-Archive builder.zip builder
-      - name: Build full release and eleven incremental patches
+      - name: Build full release and twelve incremental patches
         shell: pwsh
         run: |
-          python source/build_delta.py base132.zip out 1.3.3 base131.zip base130.zip base1210.zip base1200.zip base122.zip base121.zip base120.zip base111.zip base110.zip base109.zip
+          python source/build_delta.py base133.zip out 1.3.4 base132.zip base131.zip base130.zip base1210.zip base1200.zip base122.zip base121.zip base120.zip base111.zip base110.zip base109.zip
           if ($LASTEXITCODE -ne 0) { throw 'Package generation failed' }
           New-Item -ItemType Directory -Path candidate | Out-Null
           tar.exe -xf out/AREON-update.zip -C candidate
@@ -63,7 +64,7 @@ jobs:
           Set-Location candidate/app
           & $py -c 'from livekit import rtc; assert rtc.PlatformAudio and rtc.PlatformAudioOptions; print("WINDOWS LIVEKIT NATIVE IMPORT OK")'
           if ($LASTEXITCODE -ne 0) { throw 'Packaged voice SDK cannot import' }
-          foreach ($script in @('tools/history_smoke.py','tools/cleanup_smoke.py','tools/party_hub_smoke.py','tools/news_smoke.py','tools/party_smoke.py','tools/party_voice_smoke.py','tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
+          foreach ($script in @('tools/update_notice_smoke.py','tools/athena_cleanup_smoke.py','tools/athena_gemini_smoke.py','tools/history_smoke.py','tools/cleanup_smoke.py','tools/party_hub_smoke.py','tools/news_smoke.py','tools/party_smoke.py','tools/party_voice_smoke.py','tools/match_review_smoke.py','tools/athena_smoke.py','tools/cs2_auto_smoke.py','tools/visual_catalog_smoke.py','tools/prime_ui_smoke.py','tools/online_polish_smoke.py','tools/squad_smoke.py','tools/hardware_refresh_smoke.py','tools/hardware_ui_smoke.py','tools/smoothness_smoke.py','tools/launcher_visual_smoke.py','tools/live_update_smoke.py','tools/weekly_pulse_smoke.py','tools/theme_smoke.py','tools/overnight_smoke.py')) {
             & $py $script
             if ($LASTEXITCODE -ne 0) { throw "UI regression: $script" }
           }
@@ -75,7 +76,7 @@ jobs:
         shell: pwsh
         run: |
           $env:AREON_ACTUAL_OUT_DIR = (Resolve-Path out).Path
-          $bases = @((Resolve-Path base132.zip).Path,(Resolve-Path base131.zip).Path,(Resolve-Path base1210.zip).Path,(Resolve-Path base109.zip).Path)
+          $bases = @((Resolve-Path base133.zip).Path,(Resolve-Path base132.zip).Path,(Resolve-Path base1210.zip).Path,(Resolve-Path base109.zip).Path)
           Set-Location builder/native
           foreach ($base in $bases) {
             $env:AREON_ACTUAL_BASE_ZIP = $base
@@ -87,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v1.3.3 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/AREON-patch-from-1.1.0.zip out/AREON-patch-from-1.1.1.zip out/AREON-patch-from-1.1.2.zip out/AREON-patch-from-1.2.0.zip out/AREON-patch-from-1.2.1.zip out/AREON-patch-from-1.3.0.zip out/AREON-patch-from-1.3.1.zip out/AREON-patch-from-1.3.2.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png out/AREON-Settings-Preview.png out/AREON-Review-Preview.png out/AREON-Party-Preview.png out/AREON-Launcher-News-Preview.png out/AREON-Party-Hub-Preview.png out/AREON-Party-Voice-Hub-Preview.png --clobber --repo haterebelius/Areon-site
+          gh release upload v1.3.4 out/AREON-update.zip out/AREON-patch-from-1.0.9.zip out/AREON-patch-from-1.0.10.zip out/AREON-patch-from-1.0.11.zip out/AREON-patch-from-1.1.0.zip out/AREON-patch-from-1.1.1.zip out/AREON-patch-from-1.1.2.zip out/AREON-patch-from-1.2.0.zip out/AREON-patch-from-1.2.1.zip out/AREON-patch-from-1.3.0.zip out/AREON-patch-from-1.3.1.zip out/AREON-patch-from-1.3.2.zip out/AREON-patch-from-1.3.3.zip out/manifest.json out/AREON-Setup.exe out/AREON-Launcher-Preview.png out/AREON-Dashboard-Preview.png out/AREON-Profile-Preview.png out/AREON-Settings-Preview.png out/AREON-Review-Preview.png out/AREON-Party-Preview.png out/AREON-Launcher-News-Preview.png out/AREON-Party-Hub-Preview.png out/AREON-Party-Voice-Hub-Preview.png --clobber --repo haterebelius/Areon-site
           if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
-          gh release view v1.3.3 --repo haterebelius/Areon-site --json assets,isPrerelease
+          gh release view v1.3.4 --repo haterebelius/Areon-site --json assets,isPrerelease
           Get-Content out/manifest.json
